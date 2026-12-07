@@ -104,6 +104,14 @@
       padding: 3px 8px;
       border-radius: 999px;
     }
+    .badge-gray {
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
     .feedback {
       margin-top: 10px;
       padding: 12px;
@@ -152,6 +160,17 @@
     .nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
     .status-msg { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
     .kpi { font-size: 22px; font-weight: 800; }
+    .check-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink);
+      font-weight: 500;
+      margin: 6px 0 10px;
+      cursor: pointer;
+    }
+    .check-inline input { width: auto; margin: 0; }
   </style>
 </head>
 <body>
@@ -186,12 +205,21 @@
       tarjetas: [],
       fallosIds: JSON.parse(localStorage.getItem("mnp_fallos") || "[]"),
       dudasIds: JSON.parse(localStorage.getItem("mnp_dudas") || "[]"),
-      selTema: "",
-      selNivel: 1,
-      qIdx: 0,
-      answered: null,
+
+      // Configuración Test
+      selTema: "__ALL__",
+      selNivel: "random", // "random", "1", "2", "3"
+      testSession: null, // { items: [], idx: 0, answers: {}, finished: false, isRetry: false }
+
+      // Configuración Tarjetas
+      cardTema: "__ALL__",
+      cardRandom: true,
+      cardDeck: [],
       cIdx: 0,
       flipped: false,
+
+      // Configuración Simulacro
+      simNivel: "random", // "random", "1", "2", "3"
       sim: null,
       timerId: null
     };
@@ -200,6 +228,38 @@
       if (typeof val === "number") return val;
       const m = String(val || "").match(/[123]/);
       return m ? Number(m[0]) : 1;
+    }
+
+    function nivelLabel(n) {
+      if (n === 1) return "Nivel 1 · Base";
+      if (n === 2) return "Nivel 2 · Examen";
+      return "Nivel 3 · Trampa / Supuesto";
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function prepareQuestionWithShuffledOptions(q) {
+      const rawOps = [q.Op0, q.Op1, q.Op2, q.Op3];
+      const correctIdx = Number(q.Correcta);
+      const indexed = rawOps.map((txt, i) => ({ txt, isCorrect: i === correctIdx }));
+      const shuffled = shuffleArray(indexed);
+      const newCorrect = shuffled.findIndex(item => item.isCorrect);
+      return {
+        ...q,
+        _nivelNum: nivelNum(q.Nivel),
+        Op0: shuffled[0].txt,
+        Op1: shuffled[1].txt,
+        Op2: shuffled[2].txt,
+        Op3: shuffled[3].txt,
+        Correcta: newCorrect >= 0 ? newCorrect : 0
+      };
     }
 
     function guardarLocal() {
@@ -214,7 +274,7 @@
         state.temas = c.temas || [];
         state.preguntas = c.preguntas || [];
         state.tarjetas = c.tarjetas || [];
-        if (!state.selTema && state.temas.length) state.selTema = state.temas[0].name;
+        rebuildCardDeck(false);
         document.getElementById("syncInfo").textContent = `${state.preguntas.length} preg · ${state.tarjetas.length} tarj`;
         render();
       }
@@ -228,7 +288,7 @@
         state.temas = data.temas || [];
         state.preguntas = data.preguntas || [];
         state.tarjetas = data.tarjetas || [];
-        if (!state.selTema && state.temas.length) state.selTema = state.temas[0].name;
+        rebuildCardDeck(false);
         localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
         document.getElementById("syncInfo").textContent = `${state.preguntas.length} preg · ${state.tarjetas.length} tarj`;
         render();
@@ -252,7 +312,6 @@
 
     function setTab(t) {
       state.tab = t;
-      state.answered = null;
       state.flipped = false;
       document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
       document.getElementById("tab-" + t).classList.add("active");
@@ -267,74 +326,163 @@
       else renderRepaso(app);
     }
 
-    function temaOptionsHtml() {
-      return state.temas.map(t => `<option value="${esc(t.name)}" ${t.name === state.selTema ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+    function temaOptionsHtml(selectedVal, includeAll = true) {
+      const allOpt = includeAll
+        ? `<option value="__ALL__" ${selectedVal === "__ALL__" ? "selected" : ""}>Todos los temas (mezcla)</option>`
+        : "";
+      const listOpts = state.temas
+        .map(t => `<option value="${esc(t.name)}" ${t.name === selectedVal ? "selected" : ""}>${esc(t.name)}</option>`)
+        .join("");
+      return allOpt + listOpts;
+    }
+
+    // ================= PESTAÑA TEST =================
+    function getFilteredTestPool() {
+      return state.preguntas.filter(p => {
+        const matchTema = state.selTema === "__ALL__" || p.Tema === state.selTema;
+        const matchNivel = state.selNivel === "random" || nivelNum(p.Nivel) === Number(state.selNivel);
+        return matchTema && matchNivel;
+      });
+    }
+
+    function startTestBatch(batchSize = 10) {
+      const pool = getFilteredTestPool();
+      if (!pool.length) {
+        state.testSession = null;
+        render();
+        return;
+      }
+      const picked = shuffleArray(pool).slice(0, batchSize).map(prepareQuestionWithShuffledOptions);
+      state.testSession = {
+        items: picked,
+        idx: 0,
+        answers: {},
+        finished: false,
+        isRetry: false
+      };
+      render();
+    }
+
+    function retryFailedInBatch() {
+      if (!state.testSession) return;
+      const failedItems = state.testSession.items
+        .filter(q => state.testSession.answers[q.ID] !== undefined && state.testSession.answers[q.ID] !== Number(q.Correcta))
+        .map(q => prepareQuestionWithShuffledOptions(q));
+
+      if (!failedItems.length) return;
+      state.testSession = {
+        items: shuffleArray(failedItems),
+        idx: 0,
+        answers: {},
+        finished: false,
+        isRetry: true
+      };
+      render();
     }
 
     function renderTest(app) {
-      const pool = state.preguntas.filter(p =>
-        (!state.selTema || p.Tema === state.selTema) &&
-        nivelNum(p.Nivel) === Number(state.selNivel)
-      );
-      const q = pool.length ? pool[state.qIdx % pool.length] : null;
+      const pool = getFilteredTestPool();
 
-      app.innerHTML = `
+      let html = `
         <div class="panel">
           <label>Tema</label>
-          <select onchange="state.selTema=this.value; state.qIdx=0; state.answered=null; render();">${temaOptionsHtml()}</select>
-          <label>Dificultad</label>
-          <select onchange="state.selNivel=Number(this.value); state.qIdx=0; state.answered=null; render();">
-            <option value="1" ${state.selNivel===1?"selected":""}>Nivel 1 · Base</option>
-            <option value="2" ${state.selNivel===2?"selected":""}>Nivel 2 · Examen</option>
-            <option value="3" ${state.selNivel===3?"selected":""}>Nivel 3 · Trampa / Supuesto</option>
+          <select onchange="state.selTema=this.value; state.testSession=null; render();">
+            ${temaOptionsHtml(state.selTema, true)}
           </select>
-          <div class="status-msg">${pool.length} preguntas cargadas en este tema y nivel.</div>
+          <label>Dificultad</label>
+          <select onchange="state.selNivel=this.value; state.testSession=null; render();">
+            <option value="random" ${state.selNivel==="random"?"selected":""}>Dificultad aleatoria (Niveles 1–3)</option>
+            <option value="1" ${state.selNivel==="1"?"selected":""}>Nivel 1 · Base</option>
+            <option value="2" ${state.selNivel==="2"?"selected":""}>Nivel 2 · Examen</option>
+            <option value="3" ${state.selNivel==="3"?"selected":""}>Nivel 3 · Trampa / Supuesto</option>
+          </select>
+          <div class="meta-bar" style="margin-bottom:0;">
+            <span class="status-msg">${pool.length} preguntas disponibles con este filtro.</span>
+            <button class="btn-ghost" onclick="startTestBatch(10)">Nueva tanda (10)</button>
+          </div>
         </div>
-        ${q ? renderQuestionCard(q, false) : `<div class="panel">No hay preguntas cargadas para este tema y nivel. Sube el CSV correspondiente a la carpeta de Drive y pulsa <b>↻ Sync</b>.</div>`}
       `;
-    }
 
-    function renderQuestionCard(q, isSim) {
+      if (!pool.length) {
+        html += `<div class="panel">No hay preguntas para este tema y dificultad. Cambia el filtro o pulsa <b>↻ Sync</b>.</div>`;
+        app.innerHTML = html;
+        return;
+      }
+
+      if (!state.testSession) {
+        startTestBatch(10);
+        return;
+      }
+
+      if (state.testSession.finished) {
+        const total = state.testSession.items.length;
+        const failedList = state.testSession.items.filter(
+          q => state.testSession.answers[q.ID] !== Number(q.Correcta)
+        );
+        const aciertos = total - failedList.length;
+        const pct = Math.round((aciertos / total) * 100);
+
+        html += `
+          <div class="panel">
+            <div class="kpi">Resultado de la tanda: ${aciertos} / ${total} (${pct}%)</div>
+            <p style="font-size:13px; color:var(--muted); margin:6px 0 12px;">
+              Aciertos: <b>${aciertos}</b> · Fallos: <b>${failedList.length}</b>
+            </p>
+            ${failedList.length ? `
+              <button class="btn" onclick="retryFailedInBatch()">
+                Volver a contestar las ${failedList.length} falladas
+              </button>
+            ` : `<div style="color:var(--ok); font-weight:600; font-size:14px; margin-bottom:8px;">¡Tanda perfecta sin fallos!</div>`}
+            <button class="btn btn-sec" onclick="startTestBatch(10)">Nueva tanda aleatoria de 10</button>
+          </div>
+        `;
+        app.innerHTML = html;
+        return;
+      }
+
+      const q = state.testSession.items[state.testSession.idx];
+      const chosen = state.testSession.answers[q.ID] !== undefined ? state.testSession.answers[q.ID] : null;
       const ops = [q.Op0, q.Op1, q.Op2, q.Op3];
       const letters = ["A", "B", "C", "D"];
-      const chosen = isSim ? state.sim.answers[q.ID] : state.answered;
-      const nNivel = nivelNum(q.Nivel);
 
-      let html = `<div class="panel">
+      html += `<div class="panel">
         <div class="meta-bar">
-          <span class="badge">Nivel ${nNivel} · ${esc(q.ID)}</span>
-          ${!isSim ? `<button class="btn-ghost" onclick="reportarItem('Preguntas','${esc(q.ID)}')">🚩 Reportar</button>` : ""}
+          <span class="badge">${state.testSession.isRetry ? "Repaso falladas" : "Tanda"} · ${state.testSession.idx + 1}/${state.testSession.items.length}</span>
+          <span class="badge-gray">${nivelLabel(q._nivelNum)}</span>
+          ${!state.testSession.isRetry ? `<button class="btn-ghost" onclick="reportarItem('Preguntas','${esc(q.ID)}')">🚩 Reportar</button>` : ""}
         </div>
+        <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">${esc(q.Tema)} · ${esc(q.ID)}</div>
         <div style="font-weight:600; font-size:15px; line-height:1.45; margin-bottom:12px;">${esc(q.Enunciado)}</div>`;
 
       ops.forEach((op, idx) => {
         let cls = "opt";
-        if (!isSim && chosen !== null) {
+        if (chosen !== null) {
           if (idx === Number(q.Correcta)) cls += " correct";
           else if (idx === chosen) cls += " wrong";
-        } else if (isSim && chosen === idx) {
-          cls += " correct";
         }
-        const handler = isSim ? `responderSim('${esc(q.ID)}', ${idx})` : `responderTest('${esc(q.ID)}', ${idx}, ${Number(q.Correcta)})`;
-        html += `<button class="${cls}" onclick="${handler}"><b>${letters[idx]})</b> ${esc(op)}</button>`;
+        html += `<button class="${cls}" onclick="responderTanda('${esc(q.ID)}', ${idx}, ${Number(q.Correcta)})"><b>${letters[idx]})</b> ${esc(op)}</button>`;
       });
 
-      if (!isSim && chosen !== null) {
+      if (chosen !== null) {
         const ok = chosen === Number(q.Correcta);
+        const esUltima = state.testSession.idx === state.testSession.items.length - 1;
         html += `<div class="feedback">
           <b>${ok ? "✓ Acierto" : "✗ Error"}</b> · <b>${esc(q.Referencia || "")}</b><br/>
           ${esc(q.Explicacion || "")}
           ${q.Cita_Literal ? `<div class="cita">«${esc(q.Cita_Literal)}»</div>` : ""}
         </div>
-        <button class="btn" style="margin-top:10px;" onclick="state.qIdx++; state.answered=null; render();">Siguiente pregunta →</button>`;
+        <button class="btn" style="margin-top:10px;" onclick="avanzarTanda()">
+          ${esUltima ? "Ver resultado final →" : "Siguiente pregunta →"}
+        </button>`;
       }
+
       html += `</div>`;
-      return html;
+      app.innerHTML = html;
     }
 
-    function responderTest(id, idx, correcta) {
-      if (state.answered !== null) return;
-      state.answered = idx;
+    function responderTanda(id, idx, correcta) {
+      if (state.testSession.answers[id] !== undefined) return;
+      state.testSession.answers[id] = idx;
       if (idx !== correcta) {
         if (!state.fallosIds.includes(id)) state.fallosIds.push(id);
         guardarLocal();
@@ -343,14 +491,33 @@
       render();
     }
 
+    function avanzarTanda() {
+      if (state.testSession.idx < state.testSession.items.length - 1) {
+        state.testSession.idx++;
+      } else {
+        state.testSession.finished = true;
+      }
+      render();
+    }
+
+    // ================= PESTAÑA SIMULACRO =================
     function renderSimulacro(app) {
       if (!state.sim) {
+        const poolCount = getSimPool().length;
         app.innerHTML = `<div class="panel">
           <h2 style="margin:0 0 8px; font-size:17px;">Simulacro Oficial (Anexo 2)</h2>
           <p style="font-size:13px; color:var(--muted); margin:0 0 12px;">
-            Hasta 60 preguntas · 60 minutos · Baremo: <b>+0,50</b> acierto, <b>−0,25</b> error, 0 en blanco.
+            60 preguntas de tema aleatorio · 60 minutos · Baremo: <b>+0,50</b> acierto, <b>−0,25</b> error, 0 en blanco.
           </p>
-          <button class="btn" onclick="iniciarSimulacro()">Iniciar simulacro</button>
+          <label>Dificultad del simulacro</label>
+          <select onchange="state.simNivel=this.value; render();">
+            <option value="random" ${state.simNivel==="random"?"selected":""}>Dificultad aleatoria (mezcla Niveles 1–3)</option>
+            <option value="1" ${state.simNivel==="1"?"selected":""}>Nivel 1 · Base</option>
+            <option value="2" ${state.simNivel==="2"?"selected":""}>Nivel 2 · Examen</option>
+            <option value="3" ${state.simNivel==="3"?"selected":""}>Nivel 3 · Trampa / Supuesto</option>
+          </select>
+          <div class="status-msg">${poolCount} preguntas disponibles con esta dificultad (se tomarán hasta 60).</div>
+          <button class="btn" onclick="iniciarSimulacro()">Iniciar simulacro (60 preguntas)</button>
         </div>`;
         return;
       }
@@ -369,21 +536,46 @@
       app.innerHTML = `<div class="panel">
         <div class="meta-bar">
           <span class="badge">Pregunta ${state.sim.idx + 1}/${state.sim.items.length}</span>
+          <span class="badge-gray">${nivelLabel(q._nivelNum)}</span>
           <b>⏱ ${mins}:${secs}</b>
           <button class="btn-ghost" onclick="finalizarSimulacro()">Entregar</button>
         </div>
+        <div style="font-size:11px; color:var(--muted);">${esc(q.Tema)}</div>
       </div>
-      ${renderQuestionCard(q, true)}
+      ${renderSimQuestionCard(q)}
       <div class="row-2">
         <button class="btn btn-sec" onclick="if(state.sim.idx>0){state.sim.idx--; render();}">← Anterior</button>
         <button class="btn btn-sec" onclick="if(state.sim.idx<state.sim.items.length-1){state.sim.idx++; render();}">Siguiente →</button>
       </div>`;
     }
 
+    function getSimPool() {
+      return state.preguntas.filter(p =>
+        state.simNivel === "random" || nivelNum(p.Nivel) === Number(state.simNivel)
+      );
+    }
+
+    function renderSimQuestionCard(q) {
+      const ops = [q.Op0, q.Op1, q.Op2, q.Op3];
+      const letters = ["A", "B", "C", "D"];
+      const chosen = state.sim.answers[q.ID];
+
+      let html = `<div class="panel">
+        <div style="font-weight:600; font-size:15px; line-height:1.45; margin-bottom:12px;">${esc(q.Enunciado)}</div>`;
+
+      ops.forEach((op, idx) => {
+        const cls = chosen === idx ? "opt correct" : "opt";
+        html += `<button class="${cls}" onclick="responderSim('${esc(q.ID)}', ${idx})"><b>${letters[idx]})</b> ${esc(op)}</button>`;
+      });
+      html += `</div>`;
+      return html;
+    }
+
     function iniciarSimulacro() {
-      const shuffled = [...state.preguntas].sort(() => Math.random() - 0.5).slice(0, 60);
-      if (!shuffled.length) return alert("No hay preguntas cargadas todavía. Pulsa Sync.");
-      state.sim = { items: shuffled, idx: 0, answers: {}, seg: 3600, finished: false };
+      const pool = getSimPool();
+      if (!pool.length) return alert("No hay preguntas disponibles para esa dificultad.");
+      const picked = shuffleArray(pool).slice(0, 60).map(prepareQuestionWithShuffledOptions);
+      state.sim = { items: picked, idx: 0, answers: {}, seg: 3600, finished: false };
       clearInterval(state.timerId);
       state.timerId = setInterval(() => {
         if (!state.sim || state.sim.finished) return clearInterval(state.timerId);
@@ -402,15 +594,12 @@
     function finalizarSimulacro() {
       clearInterval(state.timerId);
       state.sim.finished = true;
-      const { errores } = calcularNotaSimulacro();
-      if (errores > 0) {
-        state.sim.items.forEach(q => {
-          if (state.sim.answers[q.ID] !== undefined && state.sim.answers[q.ID] !== Number(q.Correcta)) {
-            if (!state.fallosIds.includes(q.ID)) state.fallosIds.push(q.ID);
-          }
-        });
-        guardarLocal();
-      }
+      state.sim.items.forEach(q => {
+        if (state.sim.answers[q.ID] !== undefined && state.sim.answers[q.ID] !== Number(q.Correcta)) {
+          if (!state.fallosIds.includes(q.ID)) state.fallosIds.push(q.ID);
+        }
+      });
+      guardarLocal();
       render();
     }
 
@@ -426,15 +615,34 @@
       return { aciertos, errores, blancos, nota };
     }
 
+    // ================= PESTAÑA TARJETAS =================
+    function rebuildCardDeck(resetIdx = true) {
+      const base = state.tarjetas.filter(c => state.cardTema === "__ALL__" || c.Tema === state.cardTema);
+      state.cardDeck = state.cardRandom ? shuffleArray(base) : base;
+      if (resetIdx) {
+        state.cIdx = 0;
+        state.flipped = false;
+      }
+    }
+
     function renderTarjetas(app) {
-      const pool = state.tarjetas.filter(c => !state.selTema || c.Tema === state.selTema);
-      const c = pool.length ? pool[state.cIdx % pool.length] : null;
+      const c = state.cardDeck.length ? state.cardDeck[state.cIdx % state.cardDeck.length] : null;
       app.innerHTML = `<div class="panel">
         <label>Tema</label>
-        <select onchange="state.selTema=this.value; state.cIdx=0; state.flipped=false; render();">${temaOptionsHtml()}</select>
-        <div class="status-msg">${pool.length} tarjetas cargadas en este tema.</div>
+        <select onchange="state.cardTema=this.value; rebuildCardDeck(true); render();">
+          ${temaOptionsHtml(state.cardTema, true)}
+        </select>
+        <label class="check-inline">
+          <input type="checkbox" ${state.cardRandom ? "checked" : ""} onchange="state.cardRandom=this.checked; rebuildCardDeck(true); render();" />
+          Tarjetas en orden aleatorio
+        </label>
+        <div class="meta-bar" style="margin-bottom:0;">
+          <span class="status-msg">${state.cardDeck.length} tarjetas en el mazo${c ? ` · ${((state.cIdx % state.cardDeck.length) + 1)}/${state.cardDeck.length}` : ""}.</span>
+          <button class="btn-ghost" onclick="rebuildCardDeck(true); render();">Reiniciar mazo</button>
+        </div>
       </div>
       ${c ? `
+        <div style="font-size:11px; color:var(--muted); margin:0 0 6px 2px;">${esc(c.Tema)}</div>
         <div class="flashcard" onclick="state.flipped=!state.flipped; render();">
           <div class="face-lbl">${state.flipped ? "Reverso · Respuesta" : `Anverso · ${esc(c.Tipo || "Tarjeta")}`}</div>
           <div class="txt">${esc(state.flipped ? c.Reverso : c.Anverso)}</div>
@@ -454,11 +662,15 @@
       }
     }
 
+    // ================= PESTAÑA REPASO =================
     function renderRepaso(app) {
       const fallidas = state.preguntas.filter(p => state.fallosIds.includes(p.ID));
       const dudosas = state.tarjetas.filter(t => state.dudasIds.includes(t.ID));
       app.innerHTML = `<div class="panel">
-        <h2 style="margin:0 0 6px; font-size:16px;">Preguntas falladas (${fallidas.length})</h2>
+        <div class="meta-bar">
+          <h2 style="margin:0; font-size:16px;">Preguntas falladas (${fallidas.length})</h2>
+          ${fallidas.length ? `<button class="btn-ghost" onclick="state.fallosIds=[]; guardarLocal(); render();">Limpiar</button>` : ""}
+        </div>
         ${fallidas.length ? fallidas.map(q => `
           <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
             <b>${esc(q.Enunciado)}</b><br/>
@@ -467,7 +679,10 @@
         `).join("") : `<div style="font-size:13px; color:var(--muted);">Sin preguntas falladas registradas.</div>`}
       </div>
       <div class="panel">
-        <h2 style="margin:0 0 6px; font-size:16px;">Tarjetas marcadas como dudosas (${dudosas.length})</h2>
+        <div class="meta-bar">
+          <h2 style="margin:0; font-size:16px;">Tarjetas marcadas como dudosas (${dudosas.length})</h2>
+          ${dudosas.length ? `<button class="btn-ghost" onclick="state.dudasIds=[]; guardarLocal(); render();">Limpiar</button>` : ""}
+        </div>
         ${dudosas.length ? dudosas.map(c => `
           <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
             <b>${esc(c.Anverso)}</b> → ${esc(c.Reverso)}
