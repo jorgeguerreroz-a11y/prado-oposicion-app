@@ -77,7 +77,6 @@
       cursor: pointer;
       margin-top: 4px;
     }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-sec { background: #eef2ff; color: #1e293b; border: 1px solid #cbd5e1; }
     .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); font-size: 12px; padding: 7px 10px; width: auto; }
     .opt {
@@ -151,7 +150,7 @@
       cursor: pointer;
     }
     .nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
-    .status-msg { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 18px; }
+    .status-msg { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
     .kpi { font-size: 22px; font-weight: 800; }
   </style>
 </head>
@@ -175,7 +174,7 @@
 
   <script>
     // ================= CONFIGURACIÓN =================
-    const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbx2Flfj2bAfrk7c7CNKz2LbKgQHf4SvsumhImOuDbfy_lgGSuLdLzxicqwsET6NlDjOOg/exec";
+    const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbxCxSxB9ZW9mTjsMaS0Yu8Pr2k9Y5ADbMGCBs8u7Jduje9PS63mtsDfKNxRuLRJfuVgzQ/exec";
     const DEFAULT_PIN = "2026";
     // =================================================
 
@@ -188,7 +187,7 @@
       fallosIds: JSON.parse(localStorage.getItem("mnp_fallos") || "[]"),
       dudasIds: JSON.parse(localStorage.getItem("mnp_dudas") || "[]"),
       selTema: "",
-      selNivel: 2,
+      selNivel: 1,
       qIdx: 0,
       answered: null,
       cIdx: 0,
@@ -196,6 +195,12 @@
       sim: null,
       timerId: null
     };
+
+    function nivelNum(val) {
+      if (typeof val === "number") return val;
+      const m = String(val || "").match(/[123]/);
+      return m ? Number(m[0]) : 1;
+    }
 
     function guardarLocal() {
       localStorage.setItem("mnp_fallos", JSON.stringify(state.fallosIds));
@@ -233,12 +238,16 @@
     }
 
     async function postApi(payload) {
-      const res = await fetch(SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ ...payload, pin: state.pin })
-      });
-      return res.json();
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ ...payload, pin: state.pin })
+        });
+        return res.json();
+      } catch (e) {
+        return { error: e.toString() };
+      }
     }
 
     function setTab(t) {
@@ -263,30 +272,25 @@
     }
 
     function renderTest(app) {
-      const pool = state.preguntas.filter(p => (!state.selTema || p.Tema === state.selTema) && Number(p.Nivel) === Number(state.selNivel));
+      const pool = state.preguntas.filter(p =>
+        (!state.selTema || p.Tema === state.selTema) &&
+        nivelNum(p.Nivel) === Number(state.selNivel)
+      );
       const q = pool.length ? pool[state.qIdx % pool.length] : null;
 
       app.innerHTML = `
         <div class="panel">
-          <label>Tema (Drive PDF)</label>
+          <label>Tema</label>
           <select onchange="state.selTema=this.value; state.qIdx=0; state.answered=null; render();">${temaOptionsHtml()}</select>
-          <div class="row-2">
-            <div>
-              <label>Dificultad</label>
-              <select onchange="state.selNivel=Number(this.value); state.qIdx=0; state.answered=null; render();">
-                <option value="1" ${state.selNivel===1?"selected":""}>Nivel 1 · Base</option>
-                <option value="2" ${state.selNivel===2?"selected":""}>Nivel 2 · Examen</option>
-                <option value="3" ${state.selNivel===3?"selected":""}>Nivel 3 · Trampa/Supuesto</option>
-              </select>
-            </div>
-            <div>
-              <label>Banco infinito</label>
-              <button class="btn btn-sec" id="btnGenQ" onclick="generarPreguntas()">+ 8 preguntas</button>
-            </div>
-          </div>
-          <div class="status-msg" id="msgGen">${pool.length} preguntas disponibles en este tema y nivel.</div>
+          <label>Dificultad</label>
+          <select onchange="state.selNivel=Number(this.value); state.qIdx=0; state.answered=null; render();">
+            <option value="1" ${state.selNivel===1?"selected":""}>Nivel 1 · Base</option>
+            <option value="2" ${state.selNivel===2?"selected":""}>Nivel 2 · Examen</option>
+            <option value="3" ${state.selNivel===3?"selected":""}>Nivel 3 · Trampa / Supuesto</option>
+          </select>
+          <div class="status-msg">${pool.length} preguntas cargadas en este tema y nivel.</div>
         </div>
-        ${q ? renderQuestionCard(q, false) : `<div class="panel">Aún no hay preguntas para este filtro. Pulsa <b>+ 8 preguntas</b> para generarlas desde el PDF.</div>`}
+        ${q ? renderQuestionCard(q, false) : `<div class="panel">No hay preguntas cargadas para este tema y nivel. Sube el CSV correspondiente a la carpeta de Drive y pulsa <b>↻ Sync</b>.</div>`}
       `;
     }
 
@@ -294,11 +298,12 @@
       const ops = [q.Op0, q.Op1, q.Op2, q.Op3];
       const letters = ["A", "B", "C", "D"];
       const chosen = isSim ? state.sim.answers[q.ID] : state.answered;
+      const nNivel = nivelNum(q.Nivel);
 
       let html = `<div class="panel">
         <div class="meta-bar">
-          <span class="badge">Nivel ${q.Nivel} · ${esc(q.ID)}</span>
-          ${!isSim ? `<button class="btn-ghost" onclick="reportarItem('Preguntas','${q.ID}')">🚩 Reportar</button>` : ""}
+          <span class="badge">Nivel ${nNivel} · ${esc(q.ID)}</span>
+          ${!isSim ? `<button class="btn-ghost" onclick="reportarItem('Preguntas','${esc(q.ID)}')">🚩 Reportar</button>` : ""}
         </div>
         <div style="font-weight:600; font-size:15px; line-height:1.45; margin-bottom:12px;">${esc(q.Enunciado)}</div>`;
 
@@ -310,7 +315,7 @@
         } else if (isSim && chosen === idx) {
           cls += " correct";
         }
-        const handler = isSim ? `responderSim('${q.ID}', ${idx})` : `responderTest('${q.ID}', ${idx}, ${Number(q.Correcta)})`;
+        const handler = isSim ? `responderSim('${esc(q.ID)}', ${idx})` : `responderTest('${esc(q.ID)}', ${idx}, ${Number(q.Correcta)})`;
         html += `<button class="${cls}" onclick="${handler}"><b>${letters[idx]})</b> ${esc(op)}</button>`;
       });
 
@@ -336,25 +341,6 @@
         postApi({ action: "update_status", sheet: "Preguntas", id, field: "Fallos", value: 1 });
       }
       render();
-    }
-
-    async function generarPreguntas() {
-      const temaObj = state.temas.find(t => t.name === state.selTema);
-      if (!temaObj) return;
-      const btn = document.getElementById("btnGenQ");
-      const msg = document.getElementById("msgGen");
-      btn.disabled = true;
-      msg.textContent = "Leyendo PDF en Drive y generando preguntas con criterio...";
-      const r = await postApi({ action: "generate_questions", fileId: temaObj.id, tema: temaObj.name, nivel: state.selNivel, cantidad: 8 });
-      btn.disabled = false;
-      if (r.ok) {
-        state.preguntas = state.preguntas.concat(r.nuevas || []);
-        localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
-        msg.textContent = `✓ Añadidas ${r.nuevas.length} preguntas nuevas.`;
-        render();
-      } else {
-        msg.textContent = "Error: " + (r.error || "no se pudo generar");
-      }
     }
 
     function renderSimulacro(app) {
@@ -396,7 +382,7 @@
 
     function iniciarSimulacro() {
       const shuffled = [...state.preguntas].sort(() => Math.random() - 0.5).slice(0, 60);
-      if (!shuffled.length) return alert("Genera primero preguntas en la pestaña Test.");
+      if (!shuffled.length) return alert("No hay preguntas cargadas todavía. Pulsa Sync.");
       state.sim = { items: shuffled, idx: 0, answers: {}, seg: 3600, finished: false };
       clearInterval(state.timerId);
       state.timerId = setInterval(() => {
@@ -416,7 +402,7 @@
     function finalizarSimulacro() {
       clearInterval(state.timerId);
       state.sim.finished = true;
-      const { aciertos, errores } = calcularNotaSimulacro();
+      const { errores } = calcularNotaSimulacro();
       if (errores > 0) {
         state.sim.items.forEach(q => {
           if (state.sim.answers[q.ID] !== undefined && state.sim.answers[q.ID] !== Number(q.Correcta)) {
@@ -444,10 +430,9 @@
       const pool = state.tarjetas.filter(c => !state.selTema || c.Tema === state.selTema);
       const c = pool.length ? pool[state.cIdx % pool.length] : null;
       app.innerHTML = `<div class="panel">
-        <label>Tema (Drive PDF)</label>
+        <label>Tema</label>
         <select onchange="state.selTema=this.value; state.cIdx=0; state.flipped=false; render();">${temaOptionsHtml()}</select>
-        <button class="btn btn-sec" id="btnGenC" onclick="generarTarjetas()">+ 10 tarjetas atómicas</button>
-        <div class="status-msg" id="msgGenC">${pool.length} tarjetas en este tema.</div>
+        <div class="status-msg">${pool.length} tarjetas cargadas en este tema.</div>
       </div>
       ${c ? `
         <div class="flashcard" onclick="state.flipped=!state.flipped; render();">
@@ -456,35 +441,16 @@
           ${state.flipped && c.Referencia ? `<div style="margin-top:10px; font-size:12px; color:var(--muted);">${esc(c.Referencia)}</div>` : ""}
         </div>
         <div class="row-2" style="margin-top:10px;">
-          <button class="btn btn-sec" onclick="marcarDuda('${c.ID}'); state.cIdx++; state.flipped=false; render();">? Dudosa</button>
+          <button class="btn btn-sec" onclick="marcarDuda('${esc(c.ID)}'); state.cIdx++; state.flipped=false; render();">? Dudosa</button>
           <button class="btn" onclick="state.cIdx++; state.flipped=false; render();">Siguiente tarjeta →</button>
         </div>
-      ` : `<div class="panel">Aún no hay tarjetas de este tema. Pulsa <b>+ 10 tarjetas atómicas</b>.</div>`}`;
+      ` : `<div class="panel">No hay tarjetas cargadas para este tema. Sube el CSV correspondiente a la carpeta de Drive y pulsa <b>↻ Sync</b>.</div>`}`;
     }
 
     function marcarDuda(id) {
       if (!state.dudasIds.includes(id)) {
         state.dudasIds.push(id);
         guardarLocal();
-      }
-    }
-
-    async function generarTarjetas() {
-      const temaObj = state.temas.find(t => t.name === state.selTema);
-      if (!temaObj) return;
-      const btn = document.getElementById("btnGenC");
-      const msg = document.getElementById("msgGenC");
-      btn.disabled = true;
-      msg.textContent = "Generando tarjetas desde el PDF...";
-      const r = await postApi({ action: "generate_cards", fileId: temaObj.id, tema: temaObj.name, cantidad: 10 });
-      btn.disabled = false;
-      if (r.ok) {
-        state.tarjetas = state.tarjetas.concat(r.nuevas || []);
-        localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
-        msg.textContent = `✓ Añadidas ${r.nuevas.length} tarjetas.`;
-        render();
-      } else {
-        msg.textContent = "Error: " + (r.error || "no se pudo generar");
       }
     }
 
