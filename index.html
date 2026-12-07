@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MNP · Test & Tarjetas</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --accent: #9a3412;
+      --accent-soft: #ffedd5;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --bad: #b91c1c;
+      --bad-bg: #fee2e2;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 78px;
+    }
+    header {
+      background: var(--ink);
+      color: #fff;
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
+    header .sub { font-size: 11px; color: #cbd5e1; }
+    .btn-icon {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    main { max-width: 720px; margin: 0 auto; padding: 14px; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    select, button.btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+    }
+    select { background: #fff; color: var(--ink); margin-bottom: 10px; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sec { background: #eef2ff; color: #1e293b; border: 1px solid #cbd5e1; }
+    .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); font-size: 12px; padding: 7px 10px; width: auto; }
+    .opt {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: #fff;
+      color: var(--ink);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin-bottom: 8px;
+      font-size: 14px;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+    .opt.correct { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+    .opt.wrong { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+    .meta-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .badge {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .feedback {
+      margin-top: 10px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #f1f5f9;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .cita { font-style: italic; color: #334155; margin-top: 6px; border-left: 3px solid var(--accent); padding-left: 8px; }
+    .flashcard {
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 20px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      user-select: none;
+    }
+    .flashcard .face-lbl { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; font-weight: 700; }
+    .flashcard .txt { font-size: 16px; line-height: 1.45; font-weight: 600; }
+    .nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 20;
+    }
+    .nav button {
+      background: none;
+      border: 0;
+      padding: 10px 4px;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav button.active { color: var(--accent); border-top: 2px solid var(--accent); }
+    .status-msg { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 18px; }
+    .kpi { font-size: 22px; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>MNP · Oposición TAN4</h1>
+      <div class="sub" id="syncInfo">Conectando...</div>
+    </div>
+    <button class="btn-icon" onclick="cargarDatos(true)">↻ Sync</button>
+  </header>
+
+  <main id="app"></main>
+
+  <nav class="nav">
+    <button id="tab-test" class="active" onclick="setTab('test')">Test</button>
+    <button id="tab-sim" onclick="setTab('sim')">Simulacro</button>
+    <button id="tab-cards" onclick="setTab('cards')">Tarjetas</button>
+    <button id="tab-fails" onclick="setTab('fails')">Repaso</button>
+  </nav>
+
+  <script>
+    // ================= CONFIGURACIÓN =================
+    const SCRIPT_URL  = "https://script.google.com/macros/s/AKfycbxVuYmMtaQXDehqqwkbHmgn1AgJgWuxPbTvCc5Ws33bCxANCCcFdmckDeUHy2qbL9vQmw/exec ";
+    const DEFAULT_PIN = "2026";
+    // =================================================
+
+    let state = {
+      pin: localStorage.getItem("mnp_pin") || DEFAULT_PIN,
+      tab: "test",
+      temas: [],
+      preguntas: [],
+      tarjetas: [],
+      fallosIds: JSON.parse(localStorage.getItem("mnp_fallos") || "[]"),
+      dudasIds: JSON.parse(localStorage.getItem("mnp_dudas") || "[]"),
+      selTema: "",
+      selNivel: 2,
+      qIdx: 0,
+      answered: null,
+      cIdx: 0,
+      flipped: false,
+      sim: null,
+      timerId: null
+    };
+
+    function guardarLocal() {
+      localStorage.setItem("mnp_fallos", JSON.stringify(state.fallosIds));
+      localStorage.setItem("mnp_dudas", JSON.stringify(state.dudasIds));
+      localStorage.setItem("mnp_pin", state.pin);
+    }
+
+    async function cargarDatos(force = false) {
+      if (!force && localStorage.getItem("mnp_cache")) {
+        const c = JSON.parse(localStorage.getItem("mnp_cache"));
+        state.temas = c.temas || [];
+        state.preguntas = c.preguntas || [];
+        state.tarjetas = c.tarjetas || [];
+        if (!state.selTema && state.temas.length) state.selTema = state.temas[0].name;
+        document.getElementById("syncInfo").textContent = `${state.preguntas.length} preg · ${state.tarjetas.length} tarj`;
+        render();
+      }
+      try {
+        const res = await fetch(`${SCRIPT_URL}?action=init&pin=${encodeURIComponent(state.pin)}`);
+        const data = await res.json();
+        if (data.error) {
+          document.getElementById("syncInfo").textContent = "Error: " + data.error;
+          return;
+        }
+        state.temas = data.temas || [];
+        state.preguntas = data.preguntas || [];
+        state.tarjetas = data.tarjetas || [];
+        if (!state.selTema && state.temas.length) state.selTema = state.temas[0].name;
+        localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
+        document.getElementById("syncInfo").textContent = `${state.preguntas.length} preg · ${state.tarjetas.length} tarj`;
+        render();
+      } catch (e) {
+        document.getElementById("syncInfo").textContent = "Sin conexión / revisar URL";
+      }
+    }
+
+    async function postApi(payload) {
+      const res = await fetch(SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...payload, pin: state.pin })
+      });
+      return res.json();
+    }
+
+    function setTab(t) {
+      state.tab = t;
+      state.answered = null;
+      state.flipped = false;
+      document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + t).classList.add("active");
+      render();
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      if (state.tab === "test") renderTest(app);
+      else if (state.tab === "sim") renderSimulacro(app);
+      else if (state.tab === "cards") renderTarjetas(app);
+      else renderRepaso(app);
+    }
+
+    function temaOptionsHtml() {
+      return state.temas.map(t => `<option value="${esc(t.name)}" ${t.name === state.selTema ? "selected" : ""}>${esc(t.name)}</option>`).join("");
+    }
+
+    function renderTest(app) {
+      const pool = state.preguntas.filter(p => (!state.selTema || p.Tema === state.selTema) && Number(p.Nivel) === Number(state.selNivel));
+      const q = pool.length ? pool[state.qIdx % pool.length] : null;
+
+      app.innerHTML = `
+        <div class="panel">
+          <label>Tema (Drive PDF)</label>
+          <select onchange="state.selTema=this.value; state.qIdx=0; state.answered=null; render();">${temaOptionsHtml()}</select>
+          <div class="row-2">
+            <div>
+              <label>Dificultad</label>
+              <select onchange="state.selNivel=Number(this.value); state.qIdx=0; state.answered=null; render();">
+                <option value="1" ${state.selNivel===1?"selected":""}>Nivel 1 · Base</option>
+                <option value="2" ${state.selNivel===2?"selected":""}>Nivel 2 · Examen</option>
+                <option value="3" ${state.selNivel===3?"selected":""}>Nivel 3 · Trampa/Supuesto</option>
+              </select>
+            </div>
+            <div>
+              <label>Banco infinito</label>
+              <button class="btn btn-sec" id="btnGenQ" onclick="generarPreguntas()">+ 8 preguntas</button>
+            </div>
+          </div>
+          <div class="status-msg" id="msgGen">${pool.length} preguntas disponibles en este tema y nivel.</div>
+        </div>
+        ${q ? renderQuestionCard(q, false) : `<div class="panel">Aún no hay preguntas para este filtro. Pulsa <b>+ 8 preguntas</b> para generarlas desde el PDF.</div>`}
+      `;
+    }
+
+    function renderQuestionCard(q, isSim) {
+      const ops = [q.Op0, q.Op1, q.Op2, q.Op3];
+      const letters = ["A", "B", "C", "D"];
+      const chosen = isSim ? state.sim.answers[q.ID] : state.answered;
+
+      let html = `<div class="panel">
+        <div class="meta-bar">
+          <span class="badge">Nivel ${q.Nivel} · ${esc(q.ID)}</span>
+          ${!isSim ? `<button class="btn-ghost" onclick="reportarItem('Preguntas','${q.ID}')">🚩 Reportar</button>` : ""}
+        </div>
+        <div style="font-weight:600; font-size:15px; line-height:1.45; margin-bottom:12px;">${esc(q.Enunciado)}</div>`;
+
+      ops.forEach((op, idx) => {
+        let cls = "opt";
+        if (!isSim && chosen !== null) {
+          if (idx === Number(q.Correcta)) cls += " correct";
+          else if (idx === chosen) cls += " wrong";
+        } else if (isSim && chosen === idx) {
+          cls += " correct";
+        }
+        const handler = isSim ? `responderSim('${q.ID}', ${idx})` : `responderTest('${q.ID}', ${idx}, ${Number(q.Correcta)})`;
+        html += `<button class="${cls}" onclick="${handler}"><b>${letters[idx]})</b> ${esc(op)}</button>`;
+      });
+
+      if (!isSim && chosen !== null) {
+        const ok = chosen === Number(q.Correcta);
+        html += `<div class="feedback">
+          <b>${ok ? "✓ Acierto" : "✗ Error"}</b> · <b>${esc(q.Referencia || "")}</b><br/>
+          ${esc(q.Explicacion || "")}
+          ${q.Cita_Literal ? `<div class="cita">«${esc(q.Cita_Literal)}»</div>` : ""}
+        </div>
+        <button class="btn" style="margin-top:10px;" onclick="state.qIdx++; state.answered=null; render();">Siguiente pregunta →</button>`;
+      }
+      html += `</div>`;
+      return html;
+    }
+
+    function responderTest(id, idx, correcta) {
+      if (state.answered !== null) return;
+      state.answered = idx;
+      if (idx !== correcta) {
+        if (!state.fallosIds.includes(id)) state.fallosIds.push(id);
+        guardarLocal();
+        postApi({ action: "update_status", sheet: "Preguntas", id, field: "Fallos", value: 1 });
+      }
+      render();
+    }
+
+    async function generarPreguntas() {
+      const temaObj = state.temas.find(t => t.name === state.selTema);
+      if (!temaObj) return;
+      const btn = document.getElementById("btnGenQ");
+      const msg = document.getElementById("msgGen");
+      btn.disabled = true;
+      msg.textContent = "Leyendo PDF en Drive y generando preguntas con criterio...";
+      const r = await postApi({ action: "generate_questions", fileId: temaObj.id, tema: temaObj.name, nivel: state.selNivel, cantidad: 8 });
+      btn.disabled = false;
+      if (r.ok) {
+        state.preguntas = state.preguntas.concat(r.nuevas || []);
+        localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
+        msg.textContent = `✓ Añadidas ${r.nuevas.length} preguntas nuevas.`;
+        render();
+      } else {
+        msg.textContent = "Error: " + (r.error || "no se pudo generar");
+      }
+    }
+
+    function renderSimulacro(app) {
+      if (!state.sim) {
+        app.innerHTML = `<div class="panel">
+          <h2 style="margin:0 0 8px; font-size:17px;">Simulacro Oficial (Anexo 2)</h2>
+          <p style="font-size:13px; color:var(--muted); margin:0 0 12px;">
+            Hasta 60 preguntas · 60 minutos · Baremo: <b>+0,50</b> acierto, <b>−0,25</b> error, 0 en blanco.
+          </p>
+          <button class="btn" onclick="iniciarSimulacro()">Iniciar simulacro</button>
+        </div>`;
+        return;
+      }
+      if (state.sim.finished) {
+        const { aciertos, errores, blancos, nota } = calcularNotaSimulacro();
+        app.innerHTML = `<div class="panel">
+          <div class="kpi">Nota: ${nota.toFixed(2)} / 30</div>
+          <p style="font-size:14px;">Aciertos: <b>${aciertos}</b> (+${(aciertos*0.5).toFixed(2)}) · Errores: <b>${errores}</b> (-${(errores*0.25).toFixed(2)}) · Blancos: <b>${blancos}</b></p>
+          <button class="btn" onclick="state.sim=null; render();">Nuevo simulacro</button>
+        </div>`;
+        return;
+      }
+      const q = state.sim.items[state.sim.idx];
+      const mins = Math.floor(state.sim.seg / 60);
+      const secs = String(state.sim.seg % 60).padStart(2, "0");
+      app.innerHTML = `<div class="panel">
+        <div class="meta-bar">
+          <span class="badge">Pregunta ${state.sim.idx + 1}/${state.sim.items.length}</span>
+          <b>⏱ ${mins}:${secs}</b>
+          <button class="btn-ghost" onclick="finalizarSimulacro()">Entregar</button>
+        </div>
+      </div>
+      ${renderQuestionCard(q, true)}
+      <div class="row-2">
+        <button class="btn btn-sec" onclick="if(state.sim.idx>0){state.sim.idx--; render();}">← Anterior</button>
+        <button class="btn btn-sec" onclick="if(state.sim.idx<state.sim.items.length-1){state.sim.idx++; render();}">Siguiente →</button>
+      </div>`;
+    }
+
+    function iniciarSimulacro() {
+      const shuffled = [...state.preguntas].sort(() => Math.random() - 0.5).slice(0, 60);
+      if (!shuffled.length) return alert("Genera primero preguntas en la pestaña Test.");
+      state.sim = { items: shuffled, idx: 0, answers: {}, seg: 3600, finished: false };
+      clearInterval(state.timerId);
+      state.timerId = setInterval(() => {
+        if (!state.sim || state.sim.finished) return clearInterval(state.timerId);
+        state.sim.seg--;
+        if (state.sim.seg <= 0) finalizarSimulacro();
+        else if (state.tab === "sim") render();
+      }, 1000);
+      render();
+    }
+
+    function responderSim(id, idx) {
+      state.sim.answers[id] = idx;
+      render();
+    }
+
+    function finalizarSimulacro() {
+      clearInterval(state.timerId);
+      state.sim.finished = true;
+      const { aciertos, errores } = calcularNotaSimulacro();
+      if (errores > 0) {
+        state.sim.items.forEach(q => {
+          if (state.sim.answers[q.ID] !== undefined && state.sim.answers[q.ID] !== Number(q.Correcta)) {
+            if (!state.fallosIds.includes(q.ID)) state.fallosIds.push(q.ID);
+          }
+        });
+        guardarLocal();
+      }
+      render();
+    }
+
+    function calcularNotaSimulacro() {
+      let aciertos = 0, errores = 0, blancos = 0;
+      state.sim.items.forEach(q => {
+        const a = state.sim.answers[q.ID];
+        if (a === undefined) blancos++;
+        else if (a === Number(q.Correcta)) aciertos++;
+        else errores++;
+      });
+      const nota = Math.max(0, aciertos * 0.5 - errores * 0.25);
+      return { aciertos, errores, blancos, nota };
+    }
+
+    function renderTarjetas(app) {
+      const pool = state.tarjetas.filter(c => !state.selTema || c.Tema === state.selTema);
+      const c = pool.length ? pool[state.cIdx % pool.length] : null;
+      app.innerHTML = `<div class="panel">
+        <label>Tema (Drive PDF)</label>
+        <select onchange="state.selTema=this.value; state.cIdx=0; state.flipped=false; render();">${temaOptionsHtml()}</select>
+        <button class="btn btn-sec" id="btnGenC" onclick="generarTarjetas()">+ 10 tarjetas atómicas</button>
+        <div class="status-msg" id="msgGenC">${pool.length} tarjetas en este tema.</div>
+      </div>
+      ${c ? `
+        <div class="flashcard" onclick="state.flipped=!state.flipped; render();">
+          <div class="face-lbl">${state.flipped ? "Reverso · Respuesta" : `Anverso · ${esc(c.Tipo || "Tarjeta")}`}</div>
+          <div class="txt">${esc(state.flipped ? c.Reverso : c.Anverso)}</div>
+          ${state.flipped && c.Referencia ? `<div style="margin-top:10px; font-size:12px; color:var(--muted);">${esc(c.Referencia)}</div>` : ""}
+        </div>
+        <div class="row-2" style="margin-top:10px;">
+          <button class="btn btn-sec" onclick="marcarDuda('${c.ID}'); state.cIdx++; state.flipped=false; render();">? Dudosa</button>
+          <button class="btn" onclick="state.cIdx++; state.flipped=false; render();">Siguiente tarjeta →</button>
+        </div>
+      ` : `<div class="panel">Aún no hay tarjetas de este tema. Pulsa <b>+ 10 tarjetas atómicas</b>.</div>`}`;
+    }
+
+    function marcarDuda(id) {
+      if (!state.dudasIds.includes(id)) {
+        state.dudasIds.push(id);
+        guardarLocal();
+      }
+    }
+
+    async function generarTarjetas() {
+      const temaObj = state.temas.find(t => t.name === state.selTema);
+      if (!temaObj) return;
+      const btn = document.getElementById("btnGenC");
+      const msg = document.getElementById("msgGenC");
+      btn.disabled = true;
+      msg.textContent = "Generando tarjetas desde el PDF...";
+      const r = await postApi({ action: "generate_cards", fileId: temaObj.id, tema: temaObj.name, cantidad: 10 });
+      btn.disabled = false;
+      if (r.ok) {
+        state.tarjetas = state.tarjetas.concat(r.nuevas || []);
+        localStorage.setItem("mnp_cache", JSON.stringify({ temas: state.temas, preguntas: state.preguntas, tarjetas: state.tarjetas }));
+        msg.textContent = `✓ Añadidas ${r.nuevas.length} tarjetas.`;
+        render();
+      } else {
+        msg.textContent = "Error: " + (r.error || "no se pudo generar");
+      }
+    }
+
+    function renderRepaso(app) {
+      const fallidas = state.preguntas.filter(p => state.fallosIds.includes(p.ID));
+      const dudosas = state.tarjetas.filter(t => state.dudasIds.includes(t.ID));
+      app.innerHTML = `<div class="panel">
+        <h2 style="margin:0 0 6px; font-size:16px;">Preguntas falladas (${fallidas.length})</h2>
+        ${fallidas.length ? fallidas.map(q => `
+          <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
+            <b>${esc(q.Enunciado)}</b><br/>
+            <span style="color:var(--ok);">Correcta: ${esc([q.Op0,q.Op1,q.Op2,q.Op3][Number(q.Correcta)] || "")}</span> · <span style="color:var(--muted);">${esc(q.Referencia||"")}</span>
+          </div>
+        `).join("") : `<div style="font-size:13px; color:var(--muted);">Sin preguntas falladas registradas.</div>`}
+      </div>
+      <div class="panel">
+        <h2 style="margin:0 0 6px; font-size:16px;">Tarjetas marcadas como dudosas (${dudosas.length})</h2>
+        ${dudosas.length ? dudosas.map(c => `
+          <div style="padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;">
+            <b>${esc(c.Anverso)}</b> → ${esc(c.Reverso)}
+          </div>
+        `).join("") : `<div style="font-size:13px; color:var(--muted);">Sin tarjetas dudosas marcadas.</div>`}
+      </div>`;
+    }
+
+    function reportarItem(sheet, id) {
+      postApi({ action: "update_status", sheet, id, field: "Estado", value: "DESCARTADA" });
+      if (sheet === "Preguntas") state.preguntas = state.preguntas.filter(x => x.ID !== id);
+      else state.tarjetas = state.tarjetas.filter(x => x.ID !== id);
+      render();
+    }
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    cargarDatos();
+  </script>
+</body>
+</html>
